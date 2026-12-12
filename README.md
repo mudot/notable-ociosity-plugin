@@ -13,7 +13,7 @@ Abra a página dentro do iframe do Notable Tasks, com o SDK e o `pluginToken` fo
 
 ## Processamento automático
 
-Selecione um arquivo Excel e clique em **Processar relatório**. O backend lê o período no cabeçalho do arquivo, preferindo a linha 5 e usando a data de emissão da linha 4 como alternativa. Um único dia, inclusive quando a mesma data aparece nos horários inicial e final, é salvo como relatório diário. Um período que começa e termina em datas diferentes inicia a geração de um compilado.
+Selecione um arquivo Excel e clique em **Processar relatório**. O backend lê as datas dos registros na coluna B desde a linha 10 e encerra a leitura no primeiro B vazio. Isso define o tipo e o período do relatório. Um único dia, inclusive quando a mesma data aparece nos horários inicial e final, é salvo como relatório diário. Um intervalo com datas diferentes no cabeçalho identifica um pedido de compilação. A data de emissão na linha 4 é usada como alternativa quando o arquivo não tem linhas de dados.
 
 Para gerar um compilado, envie um Excel com o período desejado no cabeçalho. O backend procura os relatórios diários da sua conta desde o primeiro dia daquele mês até a data final do período. Se faltar algum dia, a interface informa as datas ausentes antes de criar o arquivo. O compilado usa o cabeçalho e as mesclagens do primeiro dia, concatena as linhas de dados e recalcula os totais; os registros diários permanecem inalterados.
 
