@@ -1,22 +1,23 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, CheckCircle2, Download, FileSpreadsheet, History, LoaderCircle, ShieldCheck, UploadCloud } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, History, LoaderCircle, ShieldCheck, UploadCloud } from "lucide-react";
 import "./style.css";
 
 type OciosityReport = { id: string; filename: string; type: "daily" | "compiled"; periodStart: string; periodEnd: string; createdAt: string };
 type ProcessedReport = OciosityReport & { downloadUrl: string; lastDataRow: number };
 type OciositySdk = {
-  processOciosityReport(file: File, options: { type: "daily" | "compiled"; periodStart: string; periodEnd: string }): Promise<ProcessedReport>;
+  processOciosityReport(file: File): Promise<ProcessedReport>;
   getOciosityReports(): Promise<OciosityReport[]>;
   downloadOciosityReport(reportId: string): Promise<{ url: string; filename: string }>;
 };
 declare global { interface Window { NotableTasks?: OciositySdk } }
 
+function formatDate(value: string) {
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 function App() {
-  const today = new Date().toISOString().slice(0, 10);
-  const [type, setType] = React.useState<"daily" | "compiled">("daily");
-  const [periodStart, setPeriodStart] = React.useState(today);
-  const [periodEnd, setPeriodEnd] = React.useState(today);
   const [file, setFile] = React.useState<File | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState("");
@@ -36,12 +37,16 @@ function App() {
     setError(""); setMessage(""); setLatest(null);
     if (!sdk) { setError("Abra esta página a partir do plugin Ociosidade instalado no Notable Tasks para ativar a ligação segura."); return; }
     if (!file) { setError("Selecione o relatório Excel que pretende processar."); return; }
-    if (type === "daily" && periodStart !== periodEnd) { setError("Para um relatório diário, indique a mesma data no início e no fim."); return; }
-    if (periodStart > periodEnd) { setError("A data inicial não pode ser posterior à data final."); return; }
-    setBusy(true); setMessage("A validar o ficheiro e a calcular os totais…");
+    setBusy(true); setMessage("A ler o cabeçalho e a validar o ficheiro…");
     try {
-      const result = await sdk.processOciosityReport(file, { type, periodStart, periodEnd });
-      setLatest(result); setMessage(`Relatório processado. Foram encontrados dados até à linha ${result.lastDataRow}.`);
+      const result = await sdk.processOciosityReport(file);
+      setLatest(result);
+      const period = result.type === "daily"
+        ? formatDate(result.periodStart)
+        : `${formatDate(result.periodStart)} à ${formatDate(result.periodEnd)}`;
+      setMessage(result.type === "daily"
+        ? `Relatório diário de ${period} guardado e processado até à linha ${result.lastDataRow}.`
+        : `Compilado de ${period} gerado com os relatórios diários guardados, até à linha ${result.lastDataRow}.`);
       await refreshHistory();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível processar este relatório."); }
     finally { setBusy(false); }
@@ -58,13 +63,12 @@ function App() {
 
   return <main className="app-shell">
     <header className="topbar"><div className="brand-mark"><FileSpreadsheet size={22}/></div><div><span className="eyebrow">NOTABLE TASKS · PLUGIN CORPORATIVO</span><h1>Ociosidade</h1></div><span className="secure-pill"><ShieldCheck size={15}/> Armazenamento privado</span></header>
-    <section className="hero"><div className="hero-copy"><span className="eyebrow">PROCESSAMENTO DE RELATÓRIOS</span><h2>Transforme o Excel bruto<br/>num relatório pronto.</h2><p>As fórmulas de totais são aplicadas automaticamente e o ficheiro final fica disponível para si.</p></div><div className="hero-art"><FileSpreadsheet size={62}/><span> XLSX</span></div></section>
+    <section className="hero"><div className="hero-copy"><span className="eyebrow">PROCESSAMENTO DE RELATÓRIOS</span><h2>Transforme o Excel bruto<br/>num relatório pronto.</h2><p>O tipo e as datas são lidos do cabeçalho. Os compilados juntam os relatórios diários guardados, sem repetir totais.</p></div><div className="hero-art"><FileSpreadsheet size={62}/><span> XLSX</span></div></section>
     <div className="content-grid">
-      <section className="panel upload-panel"><div className="section-title"><div className="title-icon"><UploadCloud size={19}/></div><div><h3>Novo processamento</h3><p>Escolha o relatório e indique o período.</p></div></div>
+      <section className="panel upload-panel"><div className="section-title"><div className="title-icon"><UploadCloud size={19}/></div><div><h3>Novo processamento</h3><p>Selecione o Excel; o plugin identifica o tipo e o período.</p></div></div>
         <form onSubmit={processReport}>
-          <label className="field-label">Tipo de relatório</label><div className="type-switch"><button type="button" className={type === "daily" ? "selected" : ""} onClick={() => { setType("daily"); setPeriodEnd(periodStart); }}>Diário</button><button type="button" className={type === "compiled" ? "selected" : ""} onClick={() => setType("compiled")}>Compilado</button></div>
-          <div className="date-grid"><label><span><CalendarDays size={15}/> {type === "daily" ? "Data do relatório" : "Data inicial"}</span><input type="date" value={periodStart} onChange={event => { setPeriodStart(event.target.value); if (type === "daily") setPeriodEnd(event.target.value); }} required/></label>{type === "compiled" && <label><span><CalendarDays size={15}/> Data final</span><input type="date" value={periodEnd} onChange={event => setPeriodEnd(event.target.value)} required/></label>}</div>
-          <label className="dropzone"><input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => setFile(event.target.files?.[0] ?? null)}/><UploadCloud size={25}/><strong>{file ? file.name : "Arraste um Excel ou clique para selecionar"}</strong><small>Formato .xlsx · Máximo 20 MB</small></label>
+          <p className="auto-detect-note">Envie um relatório diário para guardar o dia. Para gerar um compilado, envie um Excel cujo cabeçalho contenha o período; os dias em falta serão indicados antes da geração.</p>
+          <label className="dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); setFile(event.dataTransfer.files?.[0] ?? null); }}><input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => setFile(event.target.files?.[0] ?? null)}/><UploadCloud size={25}/><strong>{file ? file.name : "Arraste um Excel ou clique para selecionar"}</strong><small>Formato .xlsx · Máximo 20 MB · Data detetada no cabeçalho</small></label>
           {error && <div className="alert error" role="alert">{error}</div>}
           {message && <div className="alert success" role="status"><CheckCircle2 size={17}/><span>{message}</span></div>}
           {busy && <div className="progress-row"><div className="progress-track"><span/></div><span>A processar…</span></div>}
@@ -73,7 +77,7 @@ function App() {
         </form>
       </section>
       <section className="panel history-panel"><div className="section-title"><div className="title-icon history-icon"><History size={19}/></div><div><h3>Relatórios processados</h3><p>Os ficheiros são privados e pertencem à sua conta.</p></div><button className="refresh" onClick={() => void refreshHistory()} title="Atualizar histórico">↻</button></div>
-        {reports.length === 0 ? <div className="empty"><div><History size={23}/></div><strong>Ainda sem relatórios</strong><p>Quando processar um ficheiro, poderá voltar a descarregá-lo aqui.</p></div> : <ul className="report-list">{reports.map(report => <li key={report.id}><div className="report-icon"><FileSpreadsheet size={19}/></div><div className="report-info"><strong>{report.filename}</strong><span>{report.type === "daily" ? "Diário" : "Compilado"} · {new Date(report.createdAt).toLocaleDateString("pt-PT")}</span></div><button className="icon-button" title="Descarregar" onClick={() => void download(report.id)}><Download size={17}/></button></li>)}</ul>}
+        {reports.length === 0 ? <div className="empty"><div><History size={23}/></div><strong>Ainda sem relatórios</strong><p>Quando processar um ficheiro, poderá voltar a descarregá-lo aqui.</p></div> : <ul className="report-list">{reports.map(report => <li key={report.id}><div className="report-icon"><FileSpreadsheet size={19}/></div><div className="report-info"><strong>{report.filename}</strong><span>{report.type === "daily" ? "Diário" : "Compilado"} · {new Date(report.createdAt).toLocaleDateString("pt-BR")}</span></div><button className="icon-button" title="Descarregar" onClick={() => void download(report.id)}><Download size={17}/></button></li>)}</ul>}
         <footer className="privacy-note"><ShieldCheck size={15}/> Relatórios visíveis apenas para si. Ligações de download expiram após 5 minutos.</footer>
       </section>
     </div>

@@ -10,14 +10,11 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "lucide-react": "^0.453.0",
+    "vite": "latest",
+    "typescript": "latest",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
-    "typescript": "latest",
-    "vite": "latest"
+    "lucide-react": "^0.453.0"
   },
-  "devDependencies": {
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0"
-  }
+  "devDependencies": {}
 }
