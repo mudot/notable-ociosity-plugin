@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { CheckCircle2, Download, FileSpreadsheet, History, LoaderCircle, ShieldCheck, UploadCloud } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, History, LoaderCircle, Pencil, Save, ShieldCheck, Trash2, UploadCloud, X } from "lucide-react";
 import "./style.css";
 
 type OciosityReport = { id: string; filename: string; type: "daily" | "compiled"; periodStart: string; periodEnd: string; createdAt: string };
@@ -9,6 +9,8 @@ type OciositySdk = {
   processOciosityReport(file: File): Promise<ProcessedReport>;
   getOciosityReports(): Promise<OciosityReport[]>;
   downloadOciosityReport(reportId: string): Promise<{ url: string; filename: string }>;
+  renameOciosityReport(reportId: string, newFilename: string): Promise<OciosityReport>;
+  deleteOciosityReport(reportId: string): Promise<{ success: true; id: string }>;
 };
 declare global { interface Window { NotableTasks?: OciositySdk } }
 
@@ -35,6 +37,10 @@ function App() {
   const [error, setError] = React.useState("");
   const [latest, setLatest] = React.useState<ProcessedReport | null>(null);
   const [reports, setReports] = React.useState<OciosityReport[]>([]);
+  const [renamingReportId, setRenamingReportId] = React.useState<string | null>(null);
+  const [renameFilename, setRenameFilename] = React.useState("");
+  const [deleteCandidate, setDeleteCandidate] = React.useState<OciosityReport | null>(null);
+  const [busyReportId, setBusyReportId] = React.useState<string | null>(null);
   const sdk = window.NotableTasks;
 
   const refreshHistory = React.useCallback(async () => {
@@ -72,6 +78,37 @@ function App() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível descarregar o relatório."); }
   }
 
+  async function saveRename(reportId: string) {
+    setError("");
+    if (!window.NotableTasks) { setError("O SDK do Notable Tasks não está disponível."); return; }
+    const newFilename = renameFilename.trim();
+    if (!newFilename) { setError("Indique um nome para o relatório."); return; }
+    setBusyReportId(reportId);
+    try {
+      const updated = await window.NotableTasks.renameOciosityReport(reportId, newFilename);
+      setReports(current => current.map(report => report.id === reportId ? { ...report, filename: updated.filename } : report));
+      setRenamingReportId(null);
+      setMessage("Nome do relatório atualizado.");
+      await refreshHistory();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível renomear o relatório."); }
+    finally { setBusyReportId(null); }
+  }
+
+  async function confirmDelete() {
+    if (!deleteCandidate || !window.NotableTasks) { setError("O SDK do Notable Tasks não está disponível."); return; }
+    setError("");
+    setBusyReportId(deleteCandidate.id);
+    try {
+      await window.NotableTasks.deleteOciosityReport(deleteCandidate.id);
+      setReports(current => current.filter(report => report.id !== deleteCandidate.id));
+      setLatest(current => current?.id === deleteCandidate.id ? null : current);
+      setMessage("Relatório excluído.");
+      setDeleteCandidate(null);
+      await refreshHistory();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível excluir o relatório."); }
+    finally { setBusyReportId(null); }
+  }
+
   return <main className="app-shell">
     <header className="topbar"><div className="brand-mark"><FileSpreadsheet size={22}/></div><div><span className="eyebrow">NOTABLE TASKS · PLUGIN CORPORATIVO</span><h1>Ociosidade</h1></div><span className="secure-pill"><ShieldCheck size={15}/> Armazenamento privado</span></header>
     <div className="content-grid">
@@ -87,10 +124,11 @@ function App() {
         </form>
       </section>
       <section className="panel history-panel"><div className="section-title"><div className="title-icon history-icon"><History size={19}/></div><div><h3>Relatórios processados</h3><p>Os ficheiros são privados e pertencem à sua conta.</p></div><button className="refresh" onClick={() => void refreshHistory()} title="Atualizar histórico">↻</button></div>
-        {reports.length === 0 ? <div className="empty"><div><History size={23}/></div><strong>Ainda sem relatórios</strong><p>Quando processar um ficheiro, poderá voltar a descarregá-lo aqui.</p></div> : <ul className="report-list">{reports.map(report => <li key={report.id}><div className="report-icon"><FileSpreadsheet size={19}/></div><div className="report-info"><strong>{report.filename}</strong><span>{report.type === "daily" ? "Diário" : "Compilado"} · {new Date(report.createdAt).toLocaleDateString("pt-BR")}</span></div><button className="icon-button" title="Descarregar" onClick={() => void download(report.id)}><Download size={17}/></button></li>)}</ul>}
+        {reports.length === 0 ? <div className="empty"><div><History size={23}/></div><strong>Ainda sem relatórios</strong><p>Quando processar um ficheiro, poderá voltar a descarregá-lo aqui.</p></div> : <ul className="report-list">{reports.map(report => <li key={report.id}><div className="report-icon"><FileSpreadsheet size={19}/></div>{renamingReportId === report.id ? <div className="report-rename"><input autoFocus aria-label="Novo nome do relatório" value={renameFilename} onChange={event => setRenameFilename(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void saveRename(report.id); if (event.key === "Escape") setRenamingReportId(null); }}/><button className="icon-button" title="Guardar nome" aria-label="Guardar nome" disabled={busyReportId === report.id} onClick={() => void saveRename(report.id)}>{busyReportId === report.id ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}</button><button className="icon-button muted-action" title="Cancelar" aria-label="Cancelar renomeação" disabled={busyReportId === report.id} onClick={() => setRenamingReportId(null)}><X size={16}/></button></div> : <><div className="report-info"><strong title={report.filename}>{report.filename}</strong><span>{report.type === "daily" ? "Diário" : "Compilado"} · {new Date(report.createdAt).toLocaleDateString("pt-PT")}</span></div><div className="report-actions"><button className="icon-button" title="Descarregar" aria-label={`Descarregar ${report.filename}`} disabled={busyReportId === report.id} onClick={() => void download(report.id)}><Download size={17}/></button><button className="icon-button muted-action" title="Renomear" aria-label={`Renomear ${report.filename}`} disabled={busyReportId === report.id} onClick={() => { setRenameFilename(report.filename); setRenamingReportId(report.id); }}><Pencil size={16}/></button><button className="icon-button delete-action" title="Excluir" aria-label={`Excluir ${report.filename}`} disabled={busyReportId === report.id} onClick={() => setDeleteCandidate(report)}><Trash2 size={16}/></button></div></>}</li>)}</ul>}
         <footer className="privacy-note"><ShieldCheck size={15}/> Relatórios visíveis apenas para si. Ligações de download expiram após 5 minutos.</footer>
       </section>
     </div>
+    {deleteCandidate && <div className="dialog-backdrop"><section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-description"><h2 id="delete-dialog-title">Excluir relatório</h2><p id="delete-dialog-description">Tem certeza que deseja excluir este relatório? Esta ação não pode ser desfeita.</p><div className="dialog-actions"><button type="button" className="dialog-cancel" disabled={busyReportId === deleteCandidate.id} onClick={() => setDeleteCandidate(null)}>Cancelar</button><button type="button" className="dialog-delete" disabled={busyReportId === deleteCandidate.id} onClick={() => void confirmDelete()}>{busyReportId === deleteCandidate.id ? <><LoaderCircle className="spin" size={15}/>A excluir…</> : <><Trash2 size={15}/>Excluir</>}</button></div></section></div>}
     {!sdk && <p className="standalone-note">Para utilizar as funcionalidades, instale e abra este plugin dentro do Notable Tasks.</p>}
   </main>;
 }
