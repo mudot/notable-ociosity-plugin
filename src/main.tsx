@@ -17,6 +17,17 @@ function formatDate(value: string) {
   return `${day}/${month}/${year}`;
 }
 
+function triggerDownload(url: string, filename: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 function App() {
   const [file, setFile] = React.useState<File | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -57,13 +68,12 @@ function App() {
     try {
       if (!window.NotableTasks) throw new Error("O SDK do Notable Tasks não está disponível.");
       const result = await window.NotableTasks.downloadOciosityReport(reportId);
-      const anchor = document.createElement("a"); anchor.href = result.url; anchor.download = result.filename; anchor.rel = "noopener"; anchor.click();
+      triggerDownload(result.url, result.filename);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível descarregar o relatório."); }
   }
 
   return <main className="app-shell">
     <header className="topbar"><div className="brand-mark"><FileSpreadsheet size={22}/></div><div><span className="eyebrow">NOTABLE TASKS · PLUGIN CORPORATIVO</span><h1>Ociosidade</h1></div><span className="secure-pill"><ShieldCheck size={15}/> Armazenamento privado</span></header>
-    <section className="hero"><div className="hero-copy"><span className="eyebrow">PROCESSAMENTO DE RELATÓRIOS</span><h2>Transforme o Excel bruto<br/>num relatório pronto.</h2><p>O tipo e as datas são lidos do cabeçalho. Os compilados juntam os relatórios diários guardados, sem repetir totais.</p></div><div className="hero-art"><FileSpreadsheet size={62}/><span> XLSX</span></div></section>
     <div className="content-grid">
       <section className="panel upload-panel"><div className="section-title"><div className="title-icon"><UploadCloud size={19}/></div><div><h3>Novo processamento</h3><p>Selecione o Excel; o plugin identifica o tipo e o período.</p></div></div>
         <form onSubmit={processReport}>
@@ -73,7 +83,7 @@ function App() {
           {message && <div className="alert success" role="status"><CheckCircle2 size={17}/><span>{message}</span></div>}
           {busy && <div className="progress-row"><div className="progress-track"><span/></div><span>A processar…</span></div>}
           <button className="primary-button" type="submit" disabled={busy || !file}>{busy ? <><LoaderCircle className="spin" size={18}/>A processar…</> : <><FileSpreadsheet size={18}/>Processar relatório</>}</button>
-          {latest && <a className="download-button" href={latest.downloadUrl} download={latest.filename}><Download size={17}/>Baixar relatório processado</a>}
+          {latest && <button className="download-button" type="button" onClick={() => triggerDownload(latest.downloadUrl, latest.filename)}><Download size={17}/>Baixar relatório processado</button>}
         </form>
       </section>
       <section className="panel history-panel"><div className="section-title"><div className="title-icon history-icon"><History size={19}/></div><div><h3>Relatórios processados</h3><p>Os ficheiros são privados e pertencem à sua conta.</p></div><button className="refresh" onClick={() => void refreshHistory()} title="Atualizar histórico">↻</button></div>
